@@ -67,7 +67,7 @@ export interface CurrentSeason {
 
 /** The whole game is one plain JSON object: easy to save, sync and migrate. */
 export interface GameState {
-  version: 3;
+  version: 4;
   config: Config;
   /** Seeded random generator state: the same seed and actions replay the same career. */
   rng: number;

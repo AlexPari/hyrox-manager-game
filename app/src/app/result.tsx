@@ -115,6 +115,12 @@ export default function Result() {
             <Chip fg={color.dangerText} bg={color.dangerTint}>
               Blew up
             </Chip>
+          ) : landed && (race.pacing === "aggressive" || race.pacing === "allout") ? (
+            <PopIn delay={150}>
+              <Chip fg={color.accentInk} bg={color.accent}>
+                Gamble paid off
+              </Chip>
+            </PopIn>
           ) : null}
           {race.abroad ? <Chip>Abroad</Chip> : null}
         </Row>

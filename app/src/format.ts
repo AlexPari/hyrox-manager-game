@@ -71,6 +71,7 @@ export const pacingInfo: Record<Pacing, { label: string; detail: string }> = {
   conservative: { label: "Safe", detail: "Slower but steady" },
   even: { label: "Even", detail: "Race your level" },
   aggressive: { label: "Attack", detail: "Faster, risky" },
+  allout: { label: "All-out", detail: "Fastest, big risk" },
 };
 
 export const divisionShort: Record<DivisionName, string> = { Open: "Open", Pro: "Pro", "Elite 15": "Elite 15" };

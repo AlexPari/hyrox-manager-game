@@ -10,6 +10,7 @@ import {
   expectedRaceRating,
   fastHeal,
   isWorldsWeek,
+  pacingOutcome,
   physio,
   placeRewards,
   profiles,
@@ -23,7 +24,7 @@ import {
 import { Hud } from "@/components/Hud";
 import { Icon, type IconName } from "@/components/Icon";
 import { Ring } from "@/components/Ring";
-import { Button, Card, Label, Row, Screen, T } from "@/components/ui";
+import { Button, Card, Label, Row, Screen, Segmented, T } from "@/components/ui";
 import { flag, placeOf } from "@/data/places";
 import { useGame } from "@/game/store";
 import { num, ordinal, pacingInfo, raceTime } from "@/format";
@@ -53,11 +54,19 @@ export default function RacePlan() {
   const abroad = s.abroadRoll < d.abroadShare;
   const fee = d.entryFee + (abroad ? c.coins.travelPerRaceAbroad : 0);
   const { fatigueRace, extra } = raceDayExtras(s, plan, week);
-  const rating = expectedRaceRating(s, pacing, extra);
-  const estPlace = expectedPlace(s, rating);
   const best = placeRewards(s, 1, worlds);
-  const est = placeRewards(s, estPlace, worlds);
-  const consistency = 1 - (effects(s).consistency ?? 0);
+  // Both sides of the pacing choice, so a risky plan is a decision, not a guess.
+  const out = pacingOutcome(s, pacing, extra);
+  const risk = Math.round(out.chance * 100);
+  const steady = Math.round((effects(s).consistency ?? 0) * 100);
+  const evenPlace = Math.min(expectedPlace(s, expectedRaceRating(s, "even", extra)), d.size);
+  const side = (rating: number, place: number) => {
+    const p = Math.min(place, d.size);
+    const r = placeRewards(s, p, worlds);
+    return { place: `~${ordinal(p)}`, detail: `${raceTime(timeForRating(c, rating))} · ${r.points} pts · ${num(r.prize)} coins` };
+  };
+  const hold = side(out.hold.rating, out.hold.place);
+  const blow = out.blow ? side(out.blow.rating, out.blow.place) : null;
 
   function go(race: boolean) {
     const choice: WeekChoices = { ...plan, race, iceBath: race && !!plan.iceBath, coachCall: race && !!plan.coachCall };
@@ -109,7 +118,7 @@ export default function RacePlan() {
         <T variant="h1">Race plan</T>
       </View>
 
-      {tip ? <Coach>Even races at your level. Attack is faster but can blow up. Boosts are optional: you can race without them.</Coach> : null}
+      {tip ? <Coach>Even races at your level. Attack and All-out are faster but can blow up: check both outcomes before you start. Boosts are optional.</Coach> : null}
 
       <Card style={{ borderWidth: 1.5, borderColor: worlds ? color.gold : color.accent }} tint={worlds ? color.trophyTint : undefined}>
         <Row gap={space.lg}>
@@ -179,38 +188,41 @@ export default function RacePlan() {
       </Card>
 
       <Card>
-        <Label>Pacing plan</Label>
-        {PACING.map((p) => {
-          const on = p === pacing;
-          const r = expectedRaceRating(s, p, extra);
-          const place = Math.min(expectedPlace(s, r), d.size);
-          const cfg = c.race.pacing[p];
-          const risky = cfg.blowUpChance > 0;
-          return (
-            <Pressable
-              key={p}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: on }}
-              onPress={() => setPlan({ pacing: p })}
-              style={({ pressed }) => [styles.option, on ? styles.optionOn : null, pressed ? { opacity: 0.85 } : null]}
-            >
-              <View style={{ flex: 1, gap: 2 }}>
-                <T variant="bodyStrong" style={on ? { color: color.accent } : null}>
-                  {pacingInfo[p].label}
-                </T>
-                <T variant="caption" style={{ color: risky ? color.warning : color.muted }}>
-                  {risky ? `${Math.round(cfg.blowUpChance * consistency * 100)}% chance to blow up` : pacingInfo[p].detail}
-                </T>
+        <Label>How hard do you push?</Label>
+        <Segmented
+          label="Pacing"
+          value={pacing}
+          onChange={(p) => {
+            if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => undefined);
+            setPlan({ pacing: p });
+          }}
+          options={PACING.map((p) => {
+            const chance = pacingOutcome(s, p, extra).chance;
+            return { key: p, label: pacingInfo[p].label, sub: chance > 0 ? `${Math.round(chance * 100)}% risk` : "No risk", subColor: chance > 0 ? color.warning : undefined };
+          })}
+        />
+        {blow ? (
+          <>
+            <View style={{ gap: 6 }}>
+              <Row style={{ justifyContent: "space-between" }}>
+                <T variant="caption" tone="success">{`Holds on · ${100 - risk}%`}</T>
+                <T variant="caption" tone="dangerText">{`Blows up · ${risk}%`}</T>
+              </Row>
+              <View style={styles.odds}>
+                <View style={{ flex: 100 - risk, backgroundColor: color.success }} />
+                <View style={{ flex: risk, backgroundColor: color.danger }} />
               </View>
-              <View style={{ alignItems: "flex-end" }}>
-                <T variant="bodyStrong" style={{ fontVariant: ["tabular-nums"] }}>
-                  {raceTime(timeForRating(c, r))}
-                </T>
-                <T variant="caption" tone="muted">{`~${ordinal(place)}`}</T>
-              </View>
-            </Pressable>
-          );
-        })}
+            </View>
+            <Outcome dot={color.success} title="If you hold on" detail={hold.detail} place={hold.place} />
+            <Outcome dot={color.danger} title="If you blow up" detail={blow.detail} place={blow.place} />
+          </>
+        ) : (
+          <Outcome dot={color.accent} title={pacing === "even" ? "Racing your level" : "Steady, smaller swings"} detail={hold.detail} place={hold.place} />
+        )}
+        <T variant="caption" tone="muted">
+          {pacing === "even" ? "Attack and All-out are faster but can blow up." : `Even pace: ~${ordinal(evenPlace)}, no risk.`}
+          {blow && steady > 0 ? ` Your psychologist cuts the risk by ${steady}%.` : ""}
+        </T>
       </Card>
 
       {!injured ? (
@@ -236,22 +248,22 @@ export default function RacePlan() {
           />
         </Card>
       ) : null}
-
-      <Card tint={color.accentTint} style={{ borderWidth: 1, borderColor: color.accent }}>
-        <Row>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Label>Predicted time</Label>
-            <T variant="numberL" style={{ fontVariant: ["tabular-nums"] }}>
-              {raceTime(timeForRating(c, rating))}
-            </T>
-          </View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Label>Predicted place</Label>
-            <T variant="numberL">{`${ordinal(Math.min(estPlace, d.size))} · ${est.points} pts`}</T>
-          </View>
-        </Row>
-      </Card>
     </Screen>
+  );
+}
+
+function Outcome({ dot, title, detail, place }: { dot: string; title: string; detail: string; place: string }) {
+  return (
+    <View style={styles.outcome}>
+      <View style={[styles.dot, { backgroundColor: dot }]} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <T variant="bodyStrong">{title}</T>
+        <T variant="caption" tone="muted" style={{ fontVariant: ["tabular-nums"] }}>
+          {detail}
+        </T>
+      </View>
+      <T variant="numberM">{place}</T>
+    </View>
   );
 }
 
@@ -283,10 +295,10 @@ function Boost({ icon, label, detail, cost, on, disabled, onPress }: { icon: Ico
   );
 }
 
-const PACING: Pacing[] = ["conservative", "even", "aggressive"];
+const PACING: Pacing[] = ["conservative", "even", "aggressive", "allout"];
 
 const styles = StyleSheet.create({
-  option: {
+  outcome: {
     flexDirection: "row",
     alignItems: "center",
     gap: space.md,
@@ -295,10 +307,9 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     borderRadius: radius.lg,
     backgroundColor: color.surface2,
-    borderWidth: 1.5,
-    borderColor: "transparent",
   },
-  optionOn: { borderColor: color.accent, backgroundColor: color.accentTint },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  odds: { height: 10, borderRadius: radius.pill, flexDirection: "row", overflow: "hidden" },
   tile: { flex: 1, backgroundColor: color.surface2, borderRadius: radius.md, padding: space.md, gap: 2 },
   row: {
     flexDirection: "row",

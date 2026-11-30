@@ -9,7 +9,7 @@ export const STAT_IDS: StatId[] = ["run", "ski", "sledPush", "sledPull", "burpee
 /** Weekly training block chosen by the player. "balanced" is the autopilot choice. */
 export type TrainingFocus = "balanced" | "run" | "engine" | "strength" | "hybrid";
 export type Intensity = "light" | "normal" | "hard";
-export type Pacing = "conservative" | "even" | "aggressive";
+export type Pacing = "conservative" | "even" | "aggressive" | "allout";
 
 /** What staff and facilities can improve. */
 export type Effect =
@@ -164,6 +164,8 @@ export const defaultConfig: Config = {
       conservative: { offset: -0.8, noiseMult: 0.6, blowUpChance: 0, blowUpCost: 0 },
       even: { offset: 0, noiseMult: 1, blowUpChance: 0, blowUpCost: 0 },
       aggressive: { offset: 1.4, noiseMult: 1.2, blowUpChance: 0.15, blowUpCost: 5 },
+      // The big gamble: faster than Attack when it holds, about the same on average.
+      allout: { offset: 2.5, noiseMult: 1.4, blowUpChance: 0.3, blowUpCost: 6 },
     },
   },
   training: {
