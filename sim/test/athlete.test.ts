@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   STAT_IDS, autoPlay, bestFocus, decideWeek, defaultConfig, deserialize, expectedPlace, expectedRaceRating, knockChanceFor,
-  newGame, nextFatigue, ovr, ovrGain, overall, playWeek, profiles, raceDay, raceIndexForWeek, raceLog, readiness, recordWeek,
+  newGame, nextFatigue, ovr, ovrGain, overall, pacingOutcome, playWeek, profiles, raceDay, raceIndexForWeek, raceLog, readiness, recordWeek,
   seasonRaces, timeForRating, ratingForTime, raceRunners, type GameEvent, type GameState, type Stats,
 } from "../src";
 
@@ -79,12 +79,13 @@ describe("training", () => {
 });
 
 describe("race day", () => {
-  const sample = (pacing: "conservative" | "even" | "aggressive") => {
+  const sample = (pacing: "conservative" | "even" | "aggressive" | "allout") => {
     const rng = { rng: 7 };
-    const xs = Array.from({ length: 4000 }, () => raceDay(c, rng, { stats: flat(85), offset: 0, pacing, effects: noFx }).rating);
+    const rs = Array.from({ length: 4000 }, () => raceDay(c, rng, { stats: flat(85), offset: 0, pacing, effects: noFx }));
+    const xs = rs.map((r) => r.rating);
     const mean = xs.reduce((t, x) => t + x, 0) / xs.length;
     const sd = Math.sqrt(xs.reduce((t, x) => t + (x - mean) ** 2, 0) / xs.length);
-    return { mean, sd };
+    return { mean, sd, blowUps: rs.filter((r) => r.blewUp).length / rs.length };
   };
 
   it("returns splits for 9 segments plus the Roxzone that add up to the finish time", () => {
@@ -101,6 +102,15 @@ describe("race day", () => {
     expect(cons.sd).toBeLessThan(even.sd);
     expect(aggr.sd).toBeGreaterThan(even.sd);
     expect(cons.mean).toBeLessThan(even.mean);
+  });
+
+  it("makes All-out the biggest gamble: blows up about 30% of the time, similar average to Attack", () => {
+    const aggr = sample("aggressive");
+    const all = sample("allout");
+    expect(all.blowUps).toBeGreaterThan(0.25);
+    expect(all.blowUps).toBeLessThan(0.35);
+    expect(all.sd).toBeGreaterThan(aggr.sd);
+    expect(Math.abs(all.mean - aggr.mean)).toBeLessThan(0.5);
   });
 
   it("reports the race time, the winner's time and the pacing in the race event", () => {
@@ -154,7 +164,7 @@ describe("save migration", () => {
     void fatigue;
     const v1 = { ...rest, version: 1, ovr: 64.5 };
     const s = deserialize(JSON.stringify(v1));
-    expect(s.version).toBe(3);
+    expect(s.version).toBe(4);
     expect(s.fatigue).toBe(0);
     expect(ovr(s)).toBeCloseTo(64.5, 6);
     s.energy = 999;
@@ -167,9 +177,23 @@ describe("save migration", () => {
     old.config.energy = { ...old.config.energy, regenPerDay: 72 };
     delete old.config.energy.perWeek;
     const s = deserialize(JSON.stringify(old));
-    expect(s.version).toBe(3);
+    expect(s.version).toBe(4);
     expect(s.config.energy.perWeek).toBe(10);
     expect(s.config.energy.regenPerDay).toBe(24);
+  });
+
+  it("adds All-out pacing to a version 3 save", () => {
+    const old = JSON.parse(JSON.stringify(newGame(9)));
+    old.version = 3;
+    delete old.config.race.pacing.allout;
+    const s = deserialize(JSON.stringify(old));
+    expect(s.version).toBe(4);
+    expect(s.config.race.pacing.allout.blowUpChance).toBe(0.3);
+    s.energy = 999;
+    let week = 1;
+    while (!raceIndexForWeek(s, week)) week++;
+    s.week = week - 1;
+    expect(playWeek(s, { race: true, pacing: "allout" }).ok).toBe(true);
   });
 });
 
@@ -224,5 +248,15 @@ describe("app helpers", () => {
     expect(expectedPlace(s, 999)).toBe(1);
     expect(expectedPlace(s, -999)).toBe(s.field.rivals.length + 1);
     expect(expectedRaceRating(s, "aggressive")).toBeGreaterThan(expectedRaceRating(s, "conservative"));
+  });
+
+  it("shows both sides of a risky pacing with its odds", () => {
+    const s = newGame(32);
+    expect(pacingOutcome(s, "even").blow).toBeNull();
+    const all = pacingOutcome(s, "allout");
+    expect(all.chance).toBeCloseTo(0.3, 6);
+    expect(all.blow!.rating).toBeCloseTo(all.hold.rating - 6, 6);
+    expect(all.blow!.place).toBeGreaterThanOrEqual(all.hold.place);
+    expect(all.hold.place).toBeLessThanOrEqual(pacingOutcome(s, "even").hold.place);
   });
 });
