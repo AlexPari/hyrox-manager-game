@@ -73,6 +73,22 @@ export function expectedRaceRating(s: GameState, pacing: Pacing = "even", extra 
   );
 }
 
+/** Both sides of a pacing choice: the result if the athlete holds the pace, and if they blow up (with its odds). */
+export interface PacingOutcome {
+  /** Chance to blow up, after staff that steady the athlete. */
+  chance: number;
+  hold: { rating: number; place: number };
+  blow: { rating: number; place: number } | null;
+}
+
+export function pacingOutcome(s: GameState, pacing: Pacing, extra = 0): PacingOutcome {
+  const p = s.config.race.pacing[pacing];
+  const chance = p.blowUpChance * (1 - (effects(s).consistency ?? 0));
+  const hold = expectedRaceRating(s, pacing, extra);
+  const blow = hold - p.blowUpCost;
+  return { chance, hold: { rating: hold, place: expectedPlace(s, hold) }, blow: chance > 0 ? { rating: blow, place: expectedPlace(s, blow) } : null };
+}
+
 /** Place the athlete would get if everyone raced exactly at their level. */
 export function expectedPlace(s: GameState, rating: number): number {
   return 1 + s.field.rivals.filter((r) => r.level > rating).length;

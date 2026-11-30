@@ -166,7 +166,7 @@ function createField(s: GameState): void {
 export function newGame(seed: number, config: Config = defaultConfig): GameState {
   const c = clone(config);
   const s: GameState = {
-    version: 3,
+    version: 4,
     config: c,
     rng: seedFrom(seed),
     season: 1,

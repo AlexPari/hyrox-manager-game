@@ -1,7 +1,7 @@
 import { STAT_IDS, defaultConfig } from "./config";
 import type { GameState } from "./types";
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** Saves are plain JSON. Each future format change adds a migration step below so old saves keep working. */
 export function serialize(s: GameState): string {
@@ -23,6 +23,12 @@ const migrations: Record<number, (save: AnySave) => AnySave> = {
   2: (save) => {
     const config = save.config as { energy: Record<string, number> };
     return { ...save, version: 3, config: { ...config, energy: { ...config.energy, perWeek: defaultConfig.energy.perWeek, regenPerDay: defaultConfig.energy.regenPerDay } } };
+  },
+  // v3 -> v4: a fourth pacing level, All-out.
+  3: (save) => {
+    const config = save.config as { race: { pacing: Record<string, unknown> } };
+    const pacing = { ...config.race.pacing, allout: { ...defaultConfig.race.pacing.allout } };
+    return { ...save, version: 4, config: { ...config, race: { ...config.race, pacing } } };
   },
 };
 
